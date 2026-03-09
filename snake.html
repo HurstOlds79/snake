@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1a2e;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    color: #eee;
+    overflow: hidden;
+  }
+  .container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    padding: 6px 12px;
+    font-size: 24px;
+    font-weight: 700;
+    text-shadow: 0 0 10px rgba(255,255,255,.3);
+  }
+  .header .p1-score { color: #50c878; }
+  .header .p2-score { color: #4ea8de; }
+  .high-score { color: #f0c040; }
+  canvas {
+    border: 2px solid #30305a;
+    border-radius: 6px;
+    background: #0f0f23;
+    display: block;
+  }
+  .overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    pointer-events: none;
+    background: rgba(15, 15, 35, .85);
+    border-radius: 6px;
+  }
+  .overlay.interactive { pointer-events: auto; }
+  .overlay h1 { font-size: 36px; text-shadow: 0 0 20px rgba(80,200,120,.6); }
+  .overlay p { font-size: 16px; opacity: .75; }
+  .overlay .final-score { font-size: 22px; color: #f0c040; }
+  .controls-hint {
+    font-size: 13px;
+    opacity: .45;
+    margin-top: 4px;
+  }
+
+  /* Leaderboard (static, above game) */
+  .leaderboard {
+    width: 100%;
+    max-width: 340px;
+    padding: 8px 0 4px;
+  }
+  .leaderboard h2 {
+    font-size: 16px;
+    text-align: center;
+    color: #f0c040;
+    margin-bottom: 8px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .lb-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 12px;
+    font-size: 15px;
+    font-family: 'Courier New', monospace;
+    border-bottom: 1px solid rgba(255,255,255,.06);
+  }
+  .lb-row.gold { color: #f0c040; }
+  .lb-row.silver { color: #c0c0c0; }
+  .lb-row.bronze { color: #cd7f32; }
+  .lb-rank { width: 30px; }
+  .lb-name { flex: 1; text-align: center; letter-spacing: 3px; }
+  .lb-score { width: 50px; text-align: right; }
+  .lb-row.empty .lb-name { opacity: .3; }
+
+  /* Initials input */
+  .initials-prompt {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+  }
+  .initials-prompt label {
+    font-size: 14px;
+    opacity: .8;
+  }
+  .initials-input {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .initials-input input {
+    width: 40px;
+    height: 48px;
+    text-align: center;
+    font-size: 28px;
+    font-family: 'Courier New', monospace;
+    font-weight: bold;
+    background: rgba(255,255,255,.08);
+    border: 2px solid rgba(240, 192, 64, .5);
+    border-radius: 6px;
+    color: #f0c040;
+    outline: none;
+    text-transform: uppercase;
+    caret-color: transparent;
+  }
+  .initials-input input:focus {
+    border-color: #f0c040;
+    background: rgba(255,255,255,.12);
+    box-shadow: 0 0 12px rgba(240, 192, 64, .3);
+  }
+  .submit-btn, .mode-btn {
+    padding: 8px 28px;
+    font-size: 15px;
+    font-weight: 600;
+    background: linear-gradient(135deg, #50c878, #3a9d5e);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: transform .1s, box-shadow .1s;
+  }
+  .submit-btn:hover, .mode-btn:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 16px rgba(80,200,120,.4);
+  }
+  .mode-btn {
+    min-width: 180px;
+    padding: 12px 28px;
+    font-size: 18px;
+  }
+  .mode-btn.p2 {
+    background: linear-gradient(135deg, #4ea8de, #3a7dbd);
+  }
+  .mode-btn.p2:hover {
+    box-shadow: 0 0 16px rgba(78,168,222,.4);
+  }
+  .mode-select {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: center;
+    margin-top: 4px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header" id="header">
+    <span>Score: <span id="score">0</span></span>
+    <span class="high-score">Best: <span id="high">0</span></span>
+  </div>
+  <div id="leaderboardArea"></div>
+  <div style="position:relative">
+    <canvas id="c"></canvas>
+    <div class="overlay" id="overlay">
+      <h1 id="title">Snake</h1>
+      <p id="subtitle"></p>
+      <div id="extra"></div>
+    </div>
+  </div>
+  <div class="controls-hint" id="controlsHint">Arrow keys / WASD &middot; Space to pause</div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const headerEl = document.getElementById('header');
+const scoreEl = document.getElementById('score');
+const highEl = document.getElementById('high');
+const overlay = document.getElementById('overlay');
+const titleEl = document.getElementById('title');
+const subtitleEl = document.getElementById('subtitle');
+const extraEl = document.getElementById('extra');
+const leaderboardArea = document.getElementById('leaderboardArea');
+const controlsHint = document.getElementById('controlsHint');
+
+const CELL = 20;
+const COLS = 25;
+const ROWS = 25;
+canvas.width = COLS * CELL;
+canvas.height = ROWS * CELL;
+
+overlay.style.width = canvas.width + 'px';
+overlay.style.height = canvas.height + 'px';
+
+let state, mode, lastTime, accumulator, speed, food;
+
+// Players
+let players = [];
+
+const DIR = { UP: {x:0,y:-1}, DOWN: {x:0,y:1}, LEFT: {x:-1,y:0}, RIGHT: {x:1,y:0} };
+
+// Player colors
+const P1_COLORS = { head: [30, 200, 80], tail: [50, 120, 120], eye: '#111' };
+const P2_COLORS = { head: [40, 160, 220], tail: [60, 100, 180], eye: '#111' };
+
+// --- 1P Leaderboard (by score) ---
+function getLeaderboard() {
+  try { return JSON.parse(localStorage.getItem('snakeLeaderboard')) || []; }
+  catch { return []; }
+}
+function saveLeaderboard(lb) {
+  localStorage.setItem('snakeLeaderboard', JSON.stringify(lb));
+}
+function isTopThree(s) {
+  const lb = getLeaderboard();
+  if (s <= 0) return false;
+  if (lb.length < 3) return true;
+  return s > lb[lb.length - 1].score;
+}
+function addToLeaderboard(name, s) {
+  const lb = getLeaderboard();
+  lb.push({ name, score: s });
+  lb.sort((a, b) => b.score - a.score);
+  if (lb.length > 3) lb.length = 3;
+  saveLeaderboard(lb);
+}
+
+// --- 2P Leaderboard (by wins) ---
+function get2PLeaderboard() {
+  try { return JSON.parse(localStorage.getItem('snake2PLeaderboard')) || []; }
+  catch { return []; }
+}
+function save2PLeaderboard(lb) {
+  localStorage.setItem('snake2PLeaderboard', JSON.stringify(lb));
+}
+function add2PWin(name) {
+  const lb = get2PLeaderboard();
+  const entry = lb.find(e => e.name === name);
+  if (entry) {
+    entry.wins++;
+  } else {
+    lb.push({ name, wins: 1 });
+  }
+  lb.sort((a, b) => b.wins - a.wins);
+  if (lb.length > 3) lb.length = 3;
+  save2PLeaderboard(lb);
+}
+
+function refreshLeaderboardDisplay() {
+  leaderboardArea.innerHTML = renderLeaderboard1P() + renderLeaderboard2P();
+}
+
+function renderLeaderboard1P() {
+  const lb = getLeaderboard();
+  const classes = ['gold', 'silver', 'bronze'];
+  const medals = ['1st', '2nd', '3rd'];
+  let html = '<div class="leaderboard"><h2>High Scores</h2>';
+  for (let i = 0; i < 3; i++) {
+    if (lb[i]) {
+      html += `<div class="lb-row ${classes[i]}">
+        <span class="lb-rank">${medals[i]}</span>
+        <span class="lb-name">${lb[i].name}</span>
+        <span class="lb-score">${lb[i].score}</span>
+      </div>`;
+    } else {
+      html += `<div class="lb-row empty ${classes[i]}">
+        <span class="lb-rank">${medals[i]}</span>
+        <span class="lb-name">---</span>
+        <span class="lb-score">-</span>
+      </div>`;
+    }
+  }
+  html += '</div>';
+  return html;
+}
+
+function renderLeaderboard2P() {
+  const lb = get2PLeaderboard();
+  if (lb.length === 0) return '';
+  const classes = ['gold', 'silver', 'bronze'];
+  const medals = ['1st', '2nd', '3rd'];
+  let html = '<div class="leaderboard"><h2>2P Most Wins</h2>';
+  for (let i = 0; i < 3; i++) {
+    if (lb[i]) {
+      html += `<div class="lb-row ${classes[i]}">
+        <span class="lb-rank">${medals[i]}</span>
+        <span class="lb-name">${lb[i].name}</span>
+        <span class="lb-score">${lb[i].wins}W</span>
+      </div>`;
+    } else {
+      html += `<div class="lb-row empty ${classes[i]}">
+        <span class="lb-rank">${medals[i]}</span>
+        <span class="lb-name">---</span>
+        <span class="lb-score">-</span>
+      </div>`;
+    }
+  }
+  html += '</div>';
+  return html;
+}
+
+// Migrate old high score
+let highScore = 0;
+const _lb = getLeaderboard();
+if (_lb.length > 0) highScore = _lb[0].score;
+const oldHigh = parseInt(localStorage.getItem('snakeHigh') || '0');
+if (oldHigh > 0 && (_lb.length === 0 || oldHigh > _lb[0].score)) {
+  addToLeaderboard('???', oldHigh);
+  highScore = oldHigh;
+  localStorage.removeItem('snakeHigh');
+}
+
+function updateHighDisplay() {
+  const lb = getLeaderboard();
+  highScore = lb.length > 0 ? lb[0].score : 0;
+  highEl.textContent = highScore;
+}
+
+// --- Game logic ---
+function allOccupied() {
+  const set = new Set();
+  for (const p of players) {
+    if (!p.dead) {
+      for (const s of p.snake) set.add(s.x + ',' + s.y);
+    }
+  }
+  return set;
+}
+
+function placeFood() {
+  const occupied = allOccupied();
+  let pos;
+  let attempts = 0;
+  do {
+    pos = { x: Math.floor(Math.random() * COLS), y: Math.floor(Math.random() * ROWS) };
+    attempts++;
+  } while (occupied.has(pos.x + ',' + pos.y) && attempts < 1000);
+  food = pos;
+}
+
+function initPlayer(idx) {
+  const cx = Math.floor(COLS / 2);
+  const cy = Math.floor(ROWS / 2);
+  if (mode === 1) {
+    return {
+      snake: [{x:cx,y:cy},{x:cx-1,y:cy},{x:cx-2,y:cy}],
+      dir: DIR.RIGHT, nextDir: DIR.RIGHT, score: 0, dead: false
+    };
+  } else {
+    // P1 starts left side going right, P2 starts right side going left
+    if (idx === 0) {
+      const sx = Math.floor(COLS / 4);
+      return {
+        snake: [{x:sx,y:cy},{x:sx-1,y:cy},{x:sx-2,y:cy}],
+        dir: DIR.RIGHT, nextDir: DIR.RIGHT, score: 0, dead: false
+      };
+    } else {
+      const sx = Math.floor(COLS * 3 / 4);
+      return {
+        snake: [{x:sx,y:cy},{x:sx+1,y:cy},{x:sx+2,y:cy}],
+        dir: DIR.LEFT, nextDir: DIR.LEFT, score: 0, dead: false
+      };
+    }
+  }
+}
+
+function init() {
+  players = [initPlayer(0)];
+  if (mode === 2) players.push(initPlayer(1));
+  speed = 110;
+  placeFood();
+  updateHeader();
+}
+
+function updateHeader() {
+  if (mode === 1) {
+    headerEl.innerHTML = `<span>Score: <span id="score">${players[0].score}</span></span>
+      <span class="high-score">Best: <span id="high">${highScore}</span></span>`;
+  } else {
+    headerEl.innerHTML = `<span class="p1-score">P1: ${players[0].score}</span>
+      <span class="p2-score">P2: ${players[1].score}</span>`;
+  }
+}
+
+function setDir(playerIdx, d) {
+  const p = players[playerIdx];
+  if (!p || p.dead) return;
+  if (d.x + p.dir.x === 0 && d.y + p.dir.y === 0) return;
+  p.nextDir = d;
+}
+
+function step() {
+  // Calculate all new heads first
+  const heads = [];
+  for (const p of players) {
+    if (p.dead) { heads.push(null); continue; }
+    p.dir = p.nextDir;
+    heads.push({ x: p.snake[0].x + p.dir.x, y: p.snake[0].y + p.dir.y });
+  }
+
+  // Check collisions simultaneously (before moving anyone)
+  for (let i = 0; i < players.length; i++) {
+    const p = players[i];
+    if (p.dead) continue;
+    const head = heads[i];
+
+    // Wall collision
+    if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS) {
+      p.dead = true; continue;
+    }
+    // Self collision
+    for (const s of p.snake) {
+      if (s.x === head.x && s.y === head.y) { p.dead = true; break; }
+    }
+    if (p.dead) continue;
+    // Collision with other players' current bodies
+    for (let j = 0; j < players.length; j++) {
+      if (j === i || players[j].dead) continue;
+      for (const s of players[j].snake) {
+        if (s.x === head.x && s.y === head.y) { p.dead = true; break; }
+      }
+      if (p.dead) break;
+    }
+    if (p.dead) continue;
+    // Head-on collision: two alive players moving into the same cell
+    for (let j = 0; j < players.length; j++) {
+      if (j === i || players[j].dead || !heads[j]) continue;
+      if (head.x === heads[j].x && head.y === heads[j].y) {
+        p.dead = true; break;
+      }
+    }
+  }
+
+  // Move surviving players
+  for (let i = 0; i < players.length; i++) {
+    const p = players[i];
+    if (p.dead || !heads[i]) continue;
+
+    p.snake.unshift(heads[i]);
+
+    if (heads[i].x === food.x && heads[i].y === food.y) {
+      p.score++;
+      if (mode === 1) {
+        if (p.score > highScore) highScore = p.score;
+        speed = Math.max(50, 110 - p.score * 1.5);
+      }
+      placeFood();
+    } else {
+      p.snake.pop();
+    }
+  }
+
+  updateHeader();
+
+  // Check end conditions
+  if (mode === 1) {
+    if (players[0].dead) endGame();
+  } else {
+    const alive = players.filter(p => !p.dead);
+    if (alive.length === 0) endGame();
+  }
+}
+
+function endGame() {
+  if (mode === 1) {
+    const sc = players[0].score;
+    if (isTopThree(sc)) {
+      showInitialsPrompt(sc);
+    } else {
+      showDeadScreen();
+    }
+  } else {
+    showDeadScreen2P();
+  }
+}
+
+// --- Drawing ---
+function drawSnake(p, colors) {
+  for (let i = p.snake.length - 1; i >= 0; i--) {
+    const s = p.snake[i];
+    const t = i / Math.max(p.snake.length, 1);
+    const r = Math.round(colors.head[0] + (colors.tail[0] - colors.head[0]) * t);
+    const g = Math.round(colors.head[1] + (colors.tail[1] - colors.head[1]) * t);
+    const b = Math.round(colors.head[2] + (colors.tail[2] - colors.head[2]) * t);
+    ctx.fillStyle = p.dead ? `rgba(${r},${g},${b},0.35)` : `rgb(${r},${g},${b})`;
+    const pad = i === 0 ? 1 : 1.5;
+    ctx.beginPath();
+    ctx.roundRect(s.x * CELL + pad, s.y * CELL + pad, CELL - pad*2, CELL - pad*2, 4);
+    ctx.fill();
+  }
+  // Eyes
+  if (!p.dead) {
+    const h = p.snake[0];
+    ctx.fillStyle = colors.eye;
+    const ex = h.x * CELL + CELL/2;
+    const ey = h.y * CELL + CELL/2;
+    const offX = p.dir.x * 3;
+    const offY = p.dir.y * 3;
+    const perpX = p.dir.y * 3.5;
+    const perpY = p.dir.x * 3.5;
+    ctx.beginPath(); ctx.arc(ex + offX + perpX, ey + offY + perpY, 2, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ex + offX - perpX, ey + offY - perpY, 2, 0, Math.PI*2); ctx.fill();
+  } else {
+    // X eyes for dead snake
+    const h = p.snake[0];
+    ctx.strokeStyle = 'rgba(255,100,100,0.8)';
+    ctx.lineWidth = 1.5;
+    const cx = h.x * CELL + CELL/2;
+    const cy = h.y * CELL + CELL/2;
+    // Left X
+    ctx.beginPath(); ctx.moveTo(cx-5, cy-3); ctx.lineTo(cx-1, cy+1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx-1, cy-3); ctx.lineTo(cx-5, cy+1); ctx.stroke();
+    // Right X
+    ctx.beginPath(); ctx.moveTo(cx+1, cy-3); ctx.lineTo(cx+5, cy+1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx+5, cy-3); ctx.lineTo(cx+1, cy+1); ctx.stroke();
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(255,255,255,.02)';
+  ctx.lineWidth = 0.5;
+  for (let x = 0; x <= COLS; x++) {
+    ctx.beginPath(); ctx.moveTo(x*CELL, 0); ctx.lineTo(x*CELL, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y <= ROWS; y++) {
+    ctx.beginPath(); ctx.moveTo(0, y*CELL); ctx.lineTo(canvas.width, y*CELL); ctx.stroke();
+  }
+
+  // Snakes
+  const colorSets = [P1_COLORS, P2_COLORS];
+  for (let i = 0; i < players.length; i++) {
+    drawSnake(players[i], colorSets[i]);
+  }
+
+  // Food
+  ctx.fillStyle = '#e74c3c';
+  ctx.shadowColor = '#e74c3c';
+  ctx.shadowBlur = 12;
+  ctx.beginPath();
+  ctx.arc(food.x * CELL + CELL/2, food.y * CELL + CELL/2, CELL/2 - 3, 0, Math.PI*2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = 'rgba(255,255,255,.3)';
+  ctx.beginPath();
+  ctx.arc(food.x * CELL + CELL/2 - 2, food.y * CELL + CELL/2 - 2, 2.5, 0, Math.PI*2);
+  ctx.fill();
+}
+
+// --- Screens ---
+function showModeSelect() {
+  state = 'menu';
+  overlay.classList.add('interactive');
+  titleEl.textContent = 'Snake';
+  subtitleEl.innerHTML = '';
+  extraEl.innerHTML = `
+    <div class="mode-select">
+      <button class="mode-btn" id="btn1p">1 Player</button>
+      <button class="mode-btn p2" id="btn2p">2 Players</button>
+    </div>
+  `;
+  overlay.style.display = 'flex';
+  controlsHint.textContent = 'Arrow keys / WASD \u00B7 Space to pause';
+
+  document.getElementById('btn1p').addEventListener('click', () => { mode = 1; startGame(); });
+  document.getElementById('btn2p').addEventListener('click', () => { mode = 2; startGame(); });
+}
+
+function showInitialsPrompt(sc) {
+  state = 'initials';
+  overlay.classList.add('interactive');
+  titleEl.textContent = 'New High Score!';
+  subtitleEl.innerHTML = `<span class="final-score">Score: ${sc}</span>`;
+  extraEl.innerHTML = `
+    <div class="initials-prompt">
+      <label>Enter your initials</label>
+      <div class="initials-input">
+        <input type="text" maxlength="1" id="i1" autocomplete="off" />
+        <input type="text" maxlength="1" id="i2" autocomplete="off" />
+        <input type="text" maxlength="1" id="i3" autocomplete="off" />
+      </div>
+      <button class="submit-btn" id="submitInitials">OK</button>
+    </div>
+  `;
+  overlay.style.display = 'flex';
+
+  const inputs = [document.getElementById('i1'), document.getElementById('i2'), document.getElementById('i3')];
+  inputs[0].focus();
+
+  inputs.forEach((inp, idx) => {
+    inp.addEventListener('input', () => {
+      inp.value = inp.value.replace(/[^a-zA-Z]/g, '').toUpperCase();
+      if (inp.value && idx < 2) inputs[idx + 1].focus();
+    });
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Backspace' && !inp.value && idx > 0) {
+        inputs[idx - 1].focus();
+        inputs[idx - 1].value = '';
+        e.preventDefault();
+      }
+      if (e.key === 'Enter') doSubmit();
+    });
+  });
+
+  document.getElementById('submitInitials').addEventListener('click', doSubmit);
+
+  function doSubmit() {
+    const name = inputs.map(i => i.value || '_').join('');
+    addToLeaderboard(name, sc);
+    updateHighDisplay();
+    refreshLeaderboardDisplay();
+    showDeadScreen();
+  }
+}
+
+function showDeadScreen() {
+  state = 'dead';
+  overlay.classList.remove('interactive');
+  titleEl.textContent = 'Game Over';
+  subtitleEl.innerHTML = `<span class="final-score">Score: ${players[0].score}</span>`;
+  extraEl.innerHTML = '<p style="opacity:.6;font-size:14px">Press any key to continue</p>';
+  refreshLeaderboardDisplay();
+  overlay.style.display = 'flex';
+}
+
+function showDeadScreen2P() {
+  const p1Score = players[0].score;
+  const p2Score = players[1].score;
+  const isDraw = p1Score === p2Score;
+  const winnerIdx = isDraw ? -1 : (p1Score > p2Score ? 0 : 1);
+  const winnerLabel = isDraw ? 'Draw!' : (winnerIdx === 0
+    ? '<span style="color:#50c878">Player 1 Wins!</span>'
+    : '<span style="color:#4ea8de">Player 2 Wins!</span>');
+  const winnerColor = winnerIdx === 0 ? '#50c878' : '#4ea8de';
+
+  if (!isDraw) {
+    // Prompt winner for initials
+    state = 'initials';
+    overlay.classList.add('interactive');
+    titleEl.innerHTML = winnerLabel;
+    subtitleEl.innerHTML = `<span class="final-score" style="color:#50c878">P1: ${players[0].score}</span> &nbsp;&middot;&nbsp; <span class="final-score" style="color:#4ea8de">P2: ${players[1].score}</span>`;
+    extraEl.innerHTML = `
+      <div class="initials-prompt">
+        <label style="color:${winnerColor}">Winner — enter your initials</label>
+        <div class="initials-input">
+          <input type="text" maxlength="1" id="i1" autocomplete="off" />
+          <input type="text" maxlength="1" id="i2" autocomplete="off" />
+          <input type="text" maxlength="1" id="i3" autocomplete="off" />
+        </div>
+        <button class="submit-btn" id="submitInitials">OK</button>
+      </div>
+    `;
+    overlay.style.display = 'flex';
+
+    const inputs = [document.getElementById('i1'), document.getElementById('i2'), document.getElementById('i3')];
+    inputs[0].focus();
+
+    inputs.forEach((inp, idx) => {
+      inp.addEventListener('input', () => {
+        inp.value = inp.value.replace(/[^a-zA-Z]/g, '').toUpperCase();
+        if (inp.value && idx < 2) inputs[idx + 1].focus();
+      });
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Backspace' && !inp.value && idx > 0) {
+          inputs[idx - 1].focus();
+          inputs[idx - 1].value = '';
+          e.preventDefault();
+        }
+        if (e.key === 'Enter') doSubmit2P();
+      });
+    });
+
+    document.getElementById('submitInitials').addEventListener('click', doSubmit2P);
+
+    function doSubmit2P() {
+      const name = inputs.map(i => i.value || '_').join('');
+      add2PWin(name);
+      refreshLeaderboardDisplay();
+      show2PEndScreen(winnerLabel);
+    }
+  } else {
+    show2PEndScreen(winnerLabel);
+  }
+}
+
+function show2PEndScreen(winnerLabel) {
+  state = 'dead';
+  overlay.classList.remove('interactive');
+  titleEl.innerHTML = winnerLabel;
+  subtitleEl.innerHTML = `<span class="final-score" style="color:#50c878">P1: ${players[0].score}</span> &nbsp;&middot;&nbsp; <span class="final-score" style="color:#4ea8de">P2: ${players[1].score}</span>`;
+  extraEl.innerHTML = '<p style="opacity:.6;font-size:14px">Press any key to continue</p>';
+  refreshLeaderboardDisplay();
+  overlay.style.display = 'flex';
+}
+
+function startGame() {
+  init();
+  state = 'playing';
+  overlay.classList.remove('interactive');
+  overlay.style.display = 'none';
+  extraEl.innerHTML = '';
+  lastTime = 0;
+  accumulator = 0;
+  if (mode === 2) {
+    controlsHint.innerHTML = '<span style="color:#50c878">P1: WASD</span> &nbsp;&middot;&nbsp; <span style="color:#4ea8de">P2: Arrow keys</span> &nbsp;&middot;&nbsp; Space to pause';
+  } else {
+    controlsHint.textContent = 'Arrow keys / WASD \u00B7 Space to pause';
+  }
+}
+
+// --- Game loop ---
+function loop(time) {
+  requestAnimationFrame(loop);
+  if (state !== 'playing') {
+    if (players.length) draw();
+    return;
+  }
+  if (!lastTime) lastTime = time;
+  accumulator += time - lastTime;
+  lastTime = time;
+  while (accumulator >= speed) {
+    accumulator -= speed;
+    step();
+    if (state !== 'playing') break;
+  }
+  draw();
+}
+
+// --- Input ---
+document.addEventListener('keydown', e => {
+  if (state === 'initials') return;
+
+  if (state === 'dead') {
+    if (e.key === ' ' || e.key.startsWith('Arrow') || 'wasd'.includes(e.key.toLowerCase()) || e.key === 'Enter') {
+      showModeSelect();
+      return;
+    }
+  }
+
+  if (state === 'menu') {
+    if (e.key === '1') { mode = 1; startGame(); return; }
+    if (e.key === '2') { mode = 2; startGame(); return; }
+    return;
+  }
+
+  if (state === 'playing' && e.key === ' ') {
+    state = 'paused';
+    titleEl.textContent = 'Paused';
+    subtitleEl.textContent = 'Press Space to resume';
+    extraEl.innerHTML = '';
+    overlay.style.display = 'flex';
+    return;
+  }
+  if (state === 'paused' && e.key === ' ') {
+    state = 'playing';
+    overlay.style.display = 'none';
+    lastTime = 0;
+    accumulator = 0;
+    return;
+  }
+
+  // P1: WASD (always in 1P, WASD-only in 2P)
+  switch(e.key) {
+    case 'w': case 'W': setDir(0, DIR.UP); break;
+    case 's': case 'S': setDir(0, DIR.DOWN); break;
+    case 'a': case 'A': setDir(0, DIR.LEFT); break;
+    case 'd': case 'D': setDir(0, DIR.RIGHT); break;
+  }
+
+  if (mode === 1) {
+    // 1P: arrows also control P1
+    switch(e.key) {
+      case 'ArrowUp': setDir(0, DIR.UP); break;
+      case 'ArrowDown': setDir(0, DIR.DOWN); break;
+      case 'ArrowLeft': setDir(0, DIR.LEFT); break;
+      case 'ArrowRight': setDir(0, DIR.RIGHT); break;
+    }
+  } else {
+    // 2P: arrows control P2
+    switch(e.key) {
+      case 'ArrowUp': setDir(1, DIR.UP); break;
+      case 'ArrowDown': setDir(1, DIR.DOWN); break;
+      case 'ArrowLeft': setDir(1, DIR.LEFT); break;
+      case 'ArrowRight': setDir(1, DIR.RIGHT); break;
+    }
+  }
+
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+});
+
+// Touch controls (1P only)
+let touchStart = null;
+canvas.addEventListener('touchstart', e => {
+  if (state === 'dead') { showModeSelect(); return; }
+  touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  e.preventDefault();
+}, { passive: false });
+canvas.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+canvas.addEventListener('touchend', e => {
+  if (!touchStart) return;
+  const dx = e.changedTouches[0].clientX - touchStart.x;
+  const dy = e.changedTouches[0].clientY - touchStart.y;
+  if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    setDir(0, dx > 0 ? DIR.RIGHT : DIR.LEFT);
+  } else {
+    setDir(0, dy > 0 ? DIR.DOWN : DIR.UP);
+  }
+  touchStart = null;
+});
+
+// --- Init ---
+mode = 1;
+updateHighDisplay();
+refreshLeaderboardDisplay();
+// Dummy init so draw doesn't crash before game starts
+players = [initPlayer(0)];
+placeFood();
+draw();
+showModeSelect();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
